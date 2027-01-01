@@ -29,12 +29,14 @@ class StoryGuardAgent:
         self.llm = llm
         self.tools = tools
 
-    def check(self, draft_text: str) -> dict:
+    def check(self, draft_text: str, work: str | None = None) -> dict:
         """检查一段正文，返回结构化一致性报告。"""
+        if work is not None and not work.strip():
+            raise ValueError("作品名不能为空。")
         claims = self._extract_claims(draft_text)
         items = []
         for c in claims:
-            hits = self.tools.dispatch(c["type"], c["claim"])
+            hits = self.tools.dispatch(c["type"], c["claim"], work=work)
             judgement = self._judge(c["claim"], hits)
             items.append({
                 "claim": c["claim"],
@@ -67,6 +69,8 @@ class StoryGuardAgent:
         return claims
 
     def _judge(self, claim: str, hits: list[Hit]) -> dict:
+        if not hits:
+            return {"verdict": "unknown", "reason": "未检索到相关设定，无法核验。", "sources": []}
         context = "\n".join(
             f"- [{h.type}] {h.text} (来源: {h.source})" for h in hits
         ) or "（无检索结果）"
@@ -77,12 +81,17 @@ class StoryGuardAgent:
         raw = self.llm.chat(messages)
         data = extract_json(raw)
         if not isinstance(data, dict):
-            return {}
-        return {
-            "verdict": data.get("verdict", "unknown"),
-            "reason": data.get("reason", ""),
-            "sources": data.get("sources", []),
-        }
+            return {"verdict": "unknown", "reason": "模型返回格式无效，无法核验。", "sources": []}
+        verdict = data.get("verdict")
+        if verdict not in ("conflict", "consistent", "unknown"):
+            return {"verdict": "unknown", "reason": "模型返回了无效的判定。", "sources": []}
+        allowed = {h.source for h in hits if h.source}
+        citations = data.get("sources", [])
+        valid = isinstance(citations, list) and all(isinstance(path, str) and path in allowed for path in citations)
+        if not valid or (verdict != "unknown" and not citations):
+            return {"verdict": "unknown", "reason": "模型没有提供可追溯的检索来源，需作者自行核验。", "sources": []}
+        reason = data.get("reason", "")
+        return {"verdict": verdict, "reason": reason if isinstance(reason, str) else "", "sources": list(dict.fromkeys(citations))}
 
     def _summarize(self, items: list[dict]) -> dict:
         conflicts = sum(1 for i in items if i["verdict"] == "conflict")

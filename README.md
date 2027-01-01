@@ -48,13 +48,13 @@ data/<作品名>/{characters,timeline,rules,foreshadowing}/*.md
 | Vector DB | Chroma | 按类型/作品过滤检索 |
 | Chunking | langchain-text-splitters | 切分 |
 | Web UI | Streamlit | 粘贴正文 → 看报告 |
-| Testing | pytest | 13 个测试，用假实现无需 key |
+| Testing | pytest | 离线测试，用假实现无需 key |
 
 ## 🚀 快速开始 / Quick Start（Windows）
 
 1. 复制 `.env.example` 为 `.env`，填入 `DEEPSEEK_API_KEY`
 2. 双击 `setup.bat`（一次性装环境，清华镜像）
-3. 双击 `run_app.bat` → 侧边栏「重建索引」→ 粘贴正文 → 「检查一致性」
+3. 双击 `run_app.bat` → 侧边栏「重建索引」→ 选择当前作品 → 粘贴正文 → 「检查一致性」
 
 > 第一次启动会下载 bge-m3 模型（约 2GB），之后离线运行。
 
@@ -66,15 +66,15 @@ story-guard/
   app.py           # Streamlit 网页
   config.py        # 配置（.env）
   data/            # 设定放这里（data/<作品名>/<类型>/*.md）
-  tests/           # 13 个单元测试
+  tests/           # 单元测试
   setup.bat / run_app.bat
 ```
 
 ## 🧪 测试 / Tests
 
 ```bash
+pip install -r requirements-test.txt
 python -m pytest -q
-# 13 passed
 ```
 
 用 `FakeLLM` + `FakeEmbedder` + 内存 Chroma 跑通全流程，不需要模型和 API key。
@@ -86,3 +86,7 @@ python -m pytest -q
 - [ ] 批量检查整本书（按章节跑）
 - [ ] 接入更多模型（Qwen / GLM / GPT）
 - [ ] 把检索封装成 MCP server，供写作软件调用
+
+### 多作品隔离与来源校验
+
+网页必须选择当前作品，按作品和设定类型双重过滤；Python 接口可显式调用 `agent.check(draft, work="作品目录名")`。旧接口省略 `work` 时仍允许跨作品检索。检索为空、不合法判定或模型引用未检索到的来源时，报告降级为「无法判定」，避免把臆造来源当成冲突或一致证据。真正的语义结论仍需作者核验。

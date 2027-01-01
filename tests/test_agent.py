@@ -51,3 +51,43 @@ def test_format_report_mentions_conflict():
     assert "冲突" in text
     assert "林澈二十岁" in text
     assert "十七岁" in text
+
+
+def test_agent_never_uses_another_works_settings(tmp_path):
+    emb = FakeEmbedder(dim=64)
+    store = VectorStore(tmp_path / "chroma", ephemeral=True)
+    store.add(["a", "b"], ["林澈 十七岁", "林澈 二十岁"], emb.embed(["林澈 十七岁", "林澈 二十岁"]), [
+        {"work": "book-a", "type": "characters", "source": "book-a/characters/lin.md"},
+        {"work": "book-b", "type": "characters", "source": "book-b/characters/lin.md"},
+    ])
+    tools = Tools(emb, store)
+    llm = FakeLLM(['[{"claim":"林澈二十岁","type":"character"}]', '{"verdict":"conflict","reason":"十七岁","sources":["book-a/characters/lin.md"]}'])
+    result = StoryGuardAgent(llm, tools).check("林澈二十岁", work="book-a")
+    assert result["summary"]["conflicts"] == 1
+    assert [h["source"] for h in result["items"][0]["hits"]] == ["book-a/characters/lin.md"]
+    assert "book-b/characters/lin.md" not in str(llm.calls[-1])
+
+
+def test_judgement_requires_retrieved_citations(tmp_path):
+    tools = _make_agent(tmp_path)
+    llm = FakeLLM(['[{"claim":"林澈二十岁","type":"character"}]', '{"verdict":"consistent","reason":"made up","sources":["invented.md"]}'])
+    result = StoryGuardAgent(llm, tools).check("林澈二十岁", work="example")
+    assert result["summary"]["unknown"] == 1
+    assert result["summary"]["consistent"] == 0
+    assert result["items"][0]["sources"] == []
+    assert "invented.md" not in format_report(result)
+
+
+def test_no_evidence_skips_judgement(tmp_path):
+    tools = _make_agent(tmp_path)
+    llm = FakeLLM(['[{"claim":"林澈二十岁","type":"character"}]'])
+    result = StoryGuardAgent(llm, tools).check("林澈二十岁", work="missing")
+    assert result["summary"]["unknown"] == 1
+    assert len(llm.calls) == 1
+
+
+def test_invalid_verdict_counted_as_unknown(tmp_path):
+    tools = _make_agent(tmp_path)
+    llm = FakeLLM(['[{"claim":"林澈二十岁","type":"character"}]', '{"verdict":"maybe","sources":[]}'])
+    result = StoryGuardAgent(llm, tools).check("林澈二十岁", work="example")
+    assert result["summary"] == {"total": 1, "conflicts": 0, "consistent": 0, "unknown": 1}
