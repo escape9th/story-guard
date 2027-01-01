@@ -5,6 +5,7 @@ from guard.agent import StoryGuardAgent, format_report
 from guard.embedder import BgeM3Embedder
 from guard.indexer import build_index
 from guard.llm import DeepSeekLLM
+from guard.loader import TYPES
 from guard.store import VectorStore
 from guard.tools import Tools
 
@@ -28,6 +29,10 @@ st.caption("粘贴一段新写的正文，agent 提取设定声明 → 检索已
 
 with st.sidebar:
     st.header("设定库")
+    works = [path.name for path in sorted(config.DATA_DIR.iterdir()) if path.is_dir() and any((path / t).is_dir() for t in TYPES)] if config.DATA_DIR.exists() else []
+    work = st.selectbox("当前作品（仅检索该作品的设定）", works, index=0 if len(works) == 1 else None, placeholder="请选择作品") if works else None
+    if not works:
+        st.warning("未发现作品设定目录，请先在 data/ 下创建作品和分类文件夹。")
     if st.button("重建索引"):
         with st.spinner("读取设定 → 切分 → 向量化…"):
             store.reset()
@@ -37,10 +42,11 @@ with st.sidebar:
     if not config.DEEPSEEK_API_KEY:
         st.warning("未配置 DEEPSEEK_API_KEY，请在 `.env` 填写后重启。")
 
+st.caption("注意：正文与本次检索到的设定片段会发送给已配置的模型服务；向量化在本地完成。")
 draft = st.text_area("粘贴新写的正文", height=200, placeholder="把这一章 / 这一段粘进来…")
-if st.button("🛡️ 检查一致性", type="primary", disabled=not draft.strip()):
+if st.button("🛡️ 检查一致性", type="primary", disabled=not draft.strip() or work is None or not config.DEEPSEEK_API_KEY):
     with st.spinner("提取声明 → 检索 → 判定中…"):
-        result = agent.check(draft)
+        result = agent.check(draft, work=work)
     st.markdown(format_report(result))
     with st.expander("🔍 查看检索详情"):
         if not result.get("items"):

@@ -1,0 +1,5 @@
+# Offline unit tests only; does not install/download neural model weights.
+langchain-text-splitters>=0.3.0
+chromadb>=0.5.0
+requests>=2.31.0
+pytest>=8.0.0

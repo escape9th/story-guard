@@ -33,16 +33,17 @@ class VectorStore:
         self._collection.add(ids=ids, documents=texts, embeddings=embeddings, metadatas=metadatas)
 
     def query(self, query_embedding, top_k, type=None, work=None) -> list[Hit]:
-        where = {}
+        filters = []
         if type:
-            where["type"] = type
+            filters.append({"type": type})
         if work:
-            where["work"] = work
+            filters.append({"work": work})
+        where = {"$and": filters} if len(filters) > 1 else (filters[0] if filters else None)
         res = self._collection.query(
             query_embeddings=[query_embedding],
             n_results=top_k,
             include=["documents", "metadatas", "distances"],
-            where=where if where else None,
+            where=where,
         )
         ids = res["ids"][0]
         docs = res["documents"][0]

@@ -26,10 +26,10 @@ class Tools:
         self.store = store
         self.top_k = top_k
 
-    def search(self, query: str, type: str) -> list[Hit]:
+    def search(self, query: str, type: str, work: str | None = None) -> list[Hit]:
         actual = TOOL_MAP.get(type, type)
         qvec = self.embedder.embed([query])[0]
-        return self.store.query(qvec, self.top_k, type=actual)
+        return self.store.query(qvec, self.top_k, type=actual, work=work)
 
     def search_characters(self, query: str) -> list[Hit]:
         return self.search(query, "characters")
@@ -43,6 +43,6 @@ class Tools:
     def search_foreshadowing(self, query: str) -> list[Hit]:
         return self.search(query, "foreshadowing")
 
-    def dispatch(self, claim_type: str, query: str) -> list[Hit]:
+    def dispatch(self, claim_type: str, query: str, work: str | None = None) -> list[Hit]:
         """根据声明类型，把查询分发到对应工具。"""
-        return self.search(query, claim_type)
+        return self.search(query, claim_type, work=work)
